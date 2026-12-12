@@ -4,71 +4,44 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define TRANSFER_SUITE(source, dest) \
-    dest.name = source.name; \
-    dest.suite_setup = source.suite_setup; \
-    dest.suite_teardown = source.suite_teardown; \
-    dest.testcase_setup = source.testcase_setup; \
-    dest.testcase_teardown = source.testcase_teardown; \
-    dest.tests = source.tests; \
-    dest.num_tests = source.num_tests; \
-    dest.capacity = source.capacity;
+// --------------------------------
+// Internal Utilities
+// --------------------------------
 
-#define TRANSFER_TEST_CASE(source, dest) \
-    dest.name = source.name; \
-    dest.runner = source.runner;
-
-// Instantiates a test suite.
-#define TEST_SUITE(suite) \
-void register_test_suite_##suite() __attribute__((constructor)); \
-void register_test_suite_##suite() { \
-    if(target.num_suites >= target.capacity) { \
-        size_t new_capacity = (target.capacity + 1) * 2; \
-        TestSuite *temp = malloc(sizeof(TestSuite) * new_capacity); \
-        for(int i = 0; i < target.num_suites; ++i) { TRANSFER_SUITE(target.suites[i], temp[i]) } \
-        free(target.suites); \
-        target.suites = temp; \
+// Pushes an element to a buffer.
+#define TESTS_PUSH_TO_BUFFER(buffer_var, element_type, count_var, capacity_var, new_element) \
+    if(count_var >= capacity_var) { \
+        size_t new_capacity = (capacity_var + 1) * 2; \
+        void *new_buffer = malloc(sizeof(element_type) * new_capacity); \
+        memcpy(new_buffer, buffer_var, sizeof(element_type) * count_var); \
+        free(buffer_var); \
+        buffer_var = new_buffer; \
     } \
-    target.num_suites++; \
-    target.suites[target.num_suites-1].name = #suite; \
-    printf("Registered suite %s\n", #suite); \
-}
+    memcpy(buffer_var + count_var++, &new_element, sizeof(element_type));
 
-#define TEST_CASE_RUNNER(suite, case) run##suite##_##case
-
-#define TEST_CASE(suite, case) \
-int TEST_CASE_RUNNER(suite, case)(); \
-void register_test_case_##suite##_##case() __attribute__((constructor)); \
-void register_test_case_##suite##_##case() { \
-    TestSuite *s; \
-    for(int i = 0; i < target.num_suites; ++i) { \
-        if(strcmp(target.suites[i].name, #suite)) { \
-            s = target.suites + i; break; \
+// Finds an element in a buffer.
+#define TESTS_FIND_IN_BUFFER(buffer_var, buffer_count_var, element_name, out_ptr) \
+    for(int i = 0; i < buffer_count_var; ++i) { \
+        if(strcmp(buffer_var[i].name, #element_name) == 0) { \
+            out_ptr = buffer_var + i; break; \
         } \
     } \
-    if(s->num_tests >= s->capacity) { \
-        size_t new_capacity = (s->capacity + 1) * 2; \
-        TestCase *temp = malloc(sizeof(TestCase) * new_capacity); \
-        for(int i = 0; i < s->num_tests; ++i) { TRANSFER_TEST_CASE(s->tests[i], temp[i]) } \
-        free(s->tests); \
-        s->tests = temp; \
-    } \
-    s->num_tests++; \
-    TestCase *t = s->tests +s->num_tests - 1; \
-    t->name = #case; \
-    t->runner = &TEST_CASE_RUNNER(suite, case); \
-    printf("Registered test case %s for suite %s\n", #case, #suite); \
-} \
-int TEST_CASE_RUNNER(suite, case)()
+
+// Returns the name of the runner for a test case.
+#define TESTS_CASE_RUNNER(suite, case) run##suite##_##case
 
 #define RUN_TEST_CASE(suite, case) \
 { \
-    printf("[ RUN      ] %s.%s\n", #suite, #case); \
-    int result = TEST_CASE_RUNNER(suite, case)(); \
+    TestSuite *s; \
+    TestCase *c; \
+    TESTS_FIND_IN_BUFFER(target.suites, target.num_suites, suite, s); \
+    TESTS_FIND_IN_BUFFER(s->tests, s->num_tests, case, c); \
+    printf("[ RUN      ] %s.%s\n", s->name, c->name); \
+    int result = c->runner(s, c); \
     if(result) { \
-        printf("\x1b[31m[  FAILED  ]\x1b[0m %s.%s\n", #suite, #case); \
+        printf("\x1b[31m[  FAILED  ]\x1b[0m %s.%s\n", s->name, c->name); \
     } else { \
-        printf("\x1b[32m[       OK ]\x1b[0m %s.%s\n", #suite, #case); \
+        printf("\x1b[32m[       OK ]\x1b[0m %s.%s\n", s->name, c->name); \
     } \
 }
 
@@ -78,14 +51,55 @@ int TEST_CASE_RUNNER(suite, case)()
         return 1; \
     }
 
-typedef int (*TestFunc)(void);
+// --------------------------------
+// User API.
+// --------------------------------
 
-typedef struct {
+#define TEST_TARGET(name) \
+    TestTarget target = { .name = #name }; \
+    int main(int argc, char *argv[]) { \
+        RUN_TEST_TARGET(); \
+        return 0; \
+    }
+
+// Declares a new test suite.
+#define TEST_SUITE(suite) \
+void register_test_suite_##suite() __attribute__((constructor(101))); \
+void register_test_suite_##suite() { \
+    TestSuite new_suite = (TestSuite) { .name = #suite }; \
+    TESTS_PUSH_TO_BUFFER(target.suites, TestSuite, target.num_suites, target.capacity, new_suite); \
+}
+
+// Defines a test case runner.
+#define TEST_CASE(suite, case) \
+int TESTS_CASE_RUNNER(suite, case)(const TestSuite * const s, const TestCase * const t); \
+void register_test_case_##suite##_##case() __attribute__((constructor(102))); \
+void register_test_case_##suite##_##case() { \
+    TestSuite *s; \
+    TESTS_FIND_IN_BUFFER(target.suites, target.num_suites, suite, s); \
+    TestCase new_case = (TestCase) { \
+        .name = #case, \
+        .runner = &TESTS_CASE_RUNNER(suite, case) \
+    }; \
+    TESTS_PUSH_TO_BUFFER(s->tests, TestCase, s->num_tests, s->capacity, new_case); \
+} \
+int TESTS_CASE_RUNNER(suite, case)(const TestSuite * const s, const TestCase * const t)
+
+// --------------------------------
+// Types and globals.
+// --------------------------------
+
+typedef struct TestCase TestCase;
+typedef struct TestSuite TestSuite;
+
+typedef int (*TestFunc)(const TestSuite* const, const TestCase* const);
+
+struct TestCase {
     char *name;
     TestFunc runner;
-} TestCase;
+};
 
-typedef struct {
+struct TestSuite {
     char *name;
     TestFunc suite_setup;
     TestFunc suite_teardown;
@@ -94,9 +108,10 @@ typedef struct {
     TestCase *tests;
     size_t num_tests;
     size_t capacity;
-} TestSuite;
+};
 
 typedef struct {
+    char *name;
     size_t num_suites;
     size_t capacity;
     TestSuite *suites;
