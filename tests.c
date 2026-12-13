@@ -5,7 +5,7 @@
 #include "text.h"
 #include "parse.h"
 
-TestTarget target;
+TEST_TARGET(KJVTests);
 
 TEST_SUITE(TextTests);
 TEST_SUITE(ParseTests);
@@ -102,11 +102,5 @@ TEST_CASE(ParseTests, TestParsing) {
     EXPECT_EQ_INT(parse_bible_reference("John is cool", NULL, NULL, NULL, NULL, NULL, NULL, NULL), 0);
     EXPECT_EQ_INT(parse_bible_reference("2 Opinions 5:16", NULL, NULL, NULL, NULL, NULL, NULL, NULL), 0);
     
-    return 0;
-}
-
-int main(int argc, char *argv[]) {
-    RUN_TEST_CASE(TextTests, TestBookNames);
-    RUN_TEST_CASE(ParseTests, TestParsing);
     return 0;
 }

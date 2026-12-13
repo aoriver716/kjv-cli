@@ -16,6 +16,7 @@
         memcpy(new_buffer, buffer_var, sizeof(element_type) * count_var); \
         free(buffer_var); \
         buffer_var = new_buffer; \
+        capacity_var = new_capacity; \
     } \
     memcpy(buffer_var + count_var++, &new_element, sizeof(element_type));
 
@@ -30,18 +31,24 @@
 // Returns the name of the runner for a test case.
 #define TESTS_CASE_RUNNER(suite, case) run##suite##_##case
 
-#define RUN_TEST_CASE(suite, case) \
+#define TESTS_RUN_TARGET() \
+    for(TestSuite *suite = target.suites; suite - target.suites < target.num_suites; ++suite) { \
+        TESTS_RUN_SUITE((*suite)); \
+    }
+
+#define TESTS_RUN_SUITE(suite_object) \
+    for(TestCase *test_case = suite_object.tests; test_case - suite_object.tests < suite_object.num_tests; ++test_case) { \
+        TESTS_RUN_CASE(suite_object, (*test_case)); \
+    }
+
+#define TESTS_RUN_CASE(suite_object, test_object) \
 { \
-    TestSuite *s; \
-    TestCase *c; \
-    TESTS_FIND_IN_BUFFER(target.suites, target.num_suites, suite, s); \
-    TESTS_FIND_IN_BUFFER(s->tests, s->num_tests, case, c); \
-    printf("[ RUN      ] %s.%s\n", s->name, c->name); \
-    int result = c->runner(s, c); \
+    printf("[ RUN      ] %s.%s\n", suite_object.name, test_object.name); \
+    int result = test_object.runner(&suite_object, &test_object); \
     if(result) { \
-        printf("\x1b[31m[  FAILED  ]\x1b[0m %s.%s\n", s->name, c->name); \
+        printf("\x1b[31m[  FAILED  ]\x1b[0m %s.%s\n", suite_object.name, test_object.name); \
     } else { \
-        printf("\x1b[32m[       OK ]\x1b[0m %s.%s\n", s->name, c->name); \
+        printf("\x1b[32m[       OK ]\x1b[0m %s.%s\n", suite_object.name, test_object.name); \
     } \
 }
 
@@ -55,10 +62,11 @@
 // User API.
 // --------------------------------
 
-#define TEST_TARGET(name) \
-    TestTarget target = { .name = #name }; \
+// Required to instantiate a test target.
+#define TEST_TARGET(target_name) \
+    TestTarget target = { .name = #target_name }; \
     int main(int argc, char *argv[]) { \
-        RUN_TEST_TARGET(); \
+        TESTS_RUN_TARGET(); \
         return 0; \
     }
 
