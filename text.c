@@ -21,7 +21,7 @@ const BibleBook books[NUM_BIBLE_BOOKS] = {
     {16, "Nehemiah", "The Book of Nehemiah", "Neh"},
     {17, "Esther", "The Book of Esther", "Esth"},
     {18, "Job", "The Book of Job", "Job"},
-    {19, "Psalms", "The Book of Psalms", "Ps"},
+    {19, "Psalm", "The Book of Psalms", "Ps"},
     {20, "Proverbs", "The Book of Proverbs", "Prov"},
     {21, "Ecclesiastes", "The Book of Ecclesiastes", "Eccl"},
     {22, "Song of Solomon", "The Song of Solomon", "Song"},

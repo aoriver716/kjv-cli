@@ -10,7 +10,7 @@ TEST_TARGET(KJVTests);
 TEST_SUITE(TextTests);
 TEST_SUITE(ParseTests);
 
-TEST_CASE(TextTests, TestBookNames) {
+TEST_CASE(TextTests, BookNames) {
     EXPECT_EQ_INT(get_book_id_by_string("Genesis"), 1);
     EXPECT_EQ_INT(get_book_id_by_string("Exodus"), 2);
     EXPECT_EQ_INT(get_book_id_by_string("Leviticus"), 3);
@@ -29,7 +29,7 @@ TEST_CASE(TextTests, TestBookNames) {
     EXPECT_EQ_INT(get_book_id_by_string("Nehemiah"), 16);
     EXPECT_EQ_INT(get_book_id_by_string("Esther"), 17);
     EXPECT_EQ_INT(get_book_id_by_string("Job"), 18);
-    EXPECT_EQ_INT(get_book_id_by_string("Psalms"), 19);
+    EXPECT_EQ_INT(get_book_id_by_string("Psalm"), 19);
     EXPECT_EQ_INT(get_book_id_by_string("Proverbs"), 20);
     EXPECT_EQ_INT(get_book_id_by_string("Ecclesiastes"), 21);
     EXPECT_EQ_INT(get_book_id_by_string("Song of Solomon"), 22);
@@ -79,6 +79,31 @@ TEST_CASE(TextTests, TestBookNames) {
     EXPECT_EQ_INT(get_book_id_by_string("Revelation"), 66);
 
     return 0;
+}
+
+TEST_CASE(TextTests, TextFidelity) {
+    FILE *kjv_txt;
+    kjv_txt = fopen("kjv.txt", "r");
+    char file_line[1024];
+    int verse_index = 0;
+    while(fgets(file_line, 1024, kjv_txt)) {
+        // Strip trailing whitespace.
+        file_line[strcspn(file_line, "\r\n")] = '\0';
+        
+        // Skip first two lines of the file.
+        if(strcmp(file_line, "KJV") == 0 || strcmp(file_line, INFO) == 0 || strcmp(file_line, "") == 0)
+            continue;
+
+        // Check if the line read from the file matches what is stored internally.
+        const BibleVerse *verse = verses + verse_index;
+        const BibleBook *book = get_book_by_id(verse->book_id);
+        char text_data_formatted[1024];
+        sprintf(text_data_formatted, "%s %d:%d\t%s", book->name, verse->chapter, verse->verse, verse->text);
+
+        EXPECT_EQ_STR(text_data_formatted, file_line);
+
+        verse_index++;
+    }
 }
 
 TEST_CASE(ParseTests, TestParsing) {

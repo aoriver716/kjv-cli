@@ -37,14 +37,18 @@
     }
 
 #define TESTS_RUN_SUITE(suite_object) \
+    TESTS_RUN_SUITE_SETUP(suite_object); \
     for(TestCase *test_case = suite_object.tests; test_case - suite_object.tests < suite_object.num_tests; ++test_case) { \
         TESTS_RUN_CASE(suite_object, (*test_case)); \
-    }
+    } \
+    TESTS_RUN_SUITE_TEARDOWN(suite_object);
 
 #define TESTS_RUN_CASE(suite_object, test_object) \
 { \
     printf("[ RUN      ] %s.%s\n", suite_object.name, test_object.name); \
-    int result = test_object.runner(&suite_object, &test_object); \
+    TESTS_RUN_CASE_SETUP(suite_object); \
+    int result = test_object.runner(); \
+    TESTS_RUN_CASE_TEARDOWN(suite_object); \
     if(result) { \
         printf("\x1b[31m[  FAILED  ]\x1b[0m %s.%s\n", suite_object.name, test_object.name); \
     } else { \
@@ -52,11 +56,26 @@
     } \
 }
 
-#define EXPECT_EQ_INT(value, expected) \
-    if(value != expected) { \
-        printf("%s:%d: Failure\nValue of: %d\nExpected: %d\n", __FILE__, __LINE__, value, expected); \
-        return 1; \
+#define TESTS_RUN_SUITE_SETUP(suite_object) \
+    if((suite_object).suite_setup != NULL) { \
+        (suite_object).suite_setup(); \
     }
+
+#define TESTS_RUN_SUITE_TEARDOWN(suite_object) \
+    if((suite_object).suite_teardown != NULL) { \
+        (suite_object).suite_teardown(); \
+    }
+
+#define TESTS_RUN_CASE_SETUP(suite_object) \
+    if((suite_object).testcase_setup != NULL) { \
+        (suite_object).testcase_setup(); \
+    }
+
+#define TESTS_RUN_CASE_TEARDOWN(suite_object) \
+    if((suite_object).testcase_teardown != NULL) { \
+        (suite_object).testcase_teardown(); \
+    }
+
 
 // --------------------------------
 // User API.
@@ -80,7 +99,7 @@ void register_test_suite_##suite() { \
 
 // Defines a test case runner.
 #define TEST_CASE(suite, case) \
-int TESTS_CASE_RUNNER(suite, case)(const TestSuite * const s, const TestCase * const t); \
+int TESTS_CASE_RUNNER(suite, case)(); \
 void register_test_case_##suite##_##case() __attribute__((constructor(102))); \
 void register_test_case_##suite##_##case() { \
     TestSuite *s; \
@@ -91,7 +110,21 @@ void register_test_case_##suite##_##case() { \
     }; \
     TESTS_PUSH_TO_BUFFER(s->tests, TestCase, s->num_tests, s->capacity, new_case); \
 } \
-int TESTS_CASE_RUNNER(suite, case)(const TestSuite * const s, const TestCase * const t)
+int TESTS_CASE_RUNNER(suite, case)()
+
+// Enforces an integer comparison.
+#define EXPECT_EQ_INT(value, expected) \
+    if(value != expected) { \
+        printf("%s:%d: Failure\nValue of: %d\nExpected: %d\n", __FILE__, __LINE__, value, expected); \
+        return 1; \
+    }
+
+// Enforces an integer comparison.
+#define EXPECT_EQ_STR(value, expected) \
+    if(strcmp(value, expected)) { \
+        printf("%s:%d: Failure\nValue of: %s\nExpected: %s\n", __FILE__, __LINE__, value, expected); \
+        return 1; \
+    }
 
 // --------------------------------
 // Types and globals.
@@ -100,7 +133,7 @@ int TESTS_CASE_RUNNER(suite, case)(const TestSuite * const s, const TestCase * c
 typedef struct TestCase TestCase;
 typedef struct TestSuite TestSuite;
 
-typedef int (*TestFunc)(const TestSuite* const, const TestCase* const);
+typedef int (*TestFunc)();
 
 struct TestCase {
     char *name;
